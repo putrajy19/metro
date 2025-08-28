@@ -1,0 +1,180 @@
+<?php
+// index.php
+// Aplikasi generator script: A=VCID, B=VLAN, C=PORT, D=SDP
+
+// Helper untuk menjaga input rapi (boleh disesuaikan aturan karakternya)
+function sanitizeInput(string $s): string {
+    // izinkan huruf, angka, spasi, _, -, /, :, . saja
+    return trim(preg_replace('/[^\w\-\/:\. ]/u', '', $s));
+}
+
+$vcid = $vlan = $port = $sdp = '';
+$script = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $vcid = sanitizeInput($_POST['vcid'] ?? '');
+    $vlan = sanitizeInput($_POST['vlan'] ?? '');
+    $port = sanitizeInput($_POST['port'] ?? '');
+    $sdp  = sanitizeInput($_POST['sdp']  ?? '');
+
+    // Validasi sederhana
+    $errors = [];
+    if ($vcid === '') $errors[] = 'VCID (A) wajib diisi.';
+    if ($vlan === '') $errors[] = 'VLAN (B) wajib diisi.';
+    if ($port === '') $errors[] = 'PORT (C) wajib diisi.';
+    if ($sdp  === '') $errors[] = 'SDP (D) wajib diisi.';
+
+    if (empty($errors)) {
+        $A = $vcid;
+        $B = $vlan;
+        $C = $port;
+        $D = $sdp;
+
+        // Bangun script persis sesuai format
+        $script = <<<EOT
+configure service customer {$A} create
+exit
+configure service vpls {$A} customer {$A} create
+description "BACKUP NAMROLE VLAN {$B} VIA STARLINK"
+service-mtu 2000
+stp
+    shutdown
+exit
+sap {$C}:{$B} create
+    no shutdown
+exit
+spoke-sdp {$D}:{$A} create
+    no shutdown
+exit
+no shutdown
+EOT;
+    }
+}
+?>
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generator Script VPLS</title>
+  <style>
+    :root { --bg:#0f172a; --card:#111827; --muted:#94a3b8; --text:#e5e7eb; --accent:#22c55e; --danger:#ef4444; }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,#0b1020,#0f172a);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,'Helvetica Neue',Arial,sans-serif;color:var(--text)}
+    .container{max-width:900px;margin:40px auto;padding:0 16px}
+    .card{background:rgba(17,24,39,0.85);backdrop-filter:saturate(140%) blur(8px);border:1px solid #1f2937;border-radius:20px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,0.35)}
+    h1{margin:0 0 18px;font-size:28px;letter-spacing:.3px}
+    p.sub{margin:-6px 0 18px;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    @media (max-width:720px){.grid{grid-template-columns:1fr}}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:8px 0 6px}
+    input, textarea{width:100%;background:#0b1220;color:var(--text);border:1px solid #243041;border-radius:12px;padding:12px 14px;font-size:14px;outline:none}
+    input:focus, textarea:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.2)}
+    .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+    .btn{appearance:none;border:1px solid #263244;background:#0c1424;color:var(--text);padding:10px 14px;border-radius:12px;font-weight:600;cursor:pointer}
+    .btn.primary{background:linear-gradient(180deg,#22c55e,#16a34a);border-color:#166534}
+    .btn.ghost{border-color:#374151}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .errors{background:#1a0c0c;border:1px solid #7f1d1d;color:#fecaca;padding:12px 14px;border-radius:12px;margin-bottom:12px}
+    .output{margin-top:18px}
+    .muted{color:var(--muted);font-size:12px}
+    .right{margin-left:auto}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Generator Script VPLS</h1>
+      <p class="sub">Masukkan nilai A/B/C/D lalu klik <b>Generate</b> untuk membuat script otomatis.</p>
+
+      <?php if (!empty($errors)): ?>
+        <div class="errors">
+          <?php foreach ($errors as $e): ?>
+            <div>• <?= htmlspecialchars($e, ENT_QUOTES, 'UTF-8') ?></div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+
+      <form method="post" id="formGen">
+        <div class="grid">
+          <div>
+            <label for="vcid">VCID (A)</label>
+            <input id="vcid" name="vcid" placeholder="mis. 12345" required value="<?= htmlspecialchars($vcid, ENT_QUOTES, 'UTF-8') ?>">
+          </div>
+          <div>
+            <label for="vlan">VLAN (B)</label>
+            <input id="vlan" name="vlan" placeholder="mis. 200" required value="<?= htmlspecialchars($vlan, ENT_QUOTES, 'UTF-8') ?>">
+          </div>
+          <div>
+            <label for="port">PORT (C)</label>
+            <input id="port" name="port" placeholder="mis. 1/1/1" required value="<?= htmlspecialchars($port, ENT_QUOTES, 'UTF-8') ?>">
+          </div>
+          <div>
+            <label for="sdp">SDP (D)</label>
+            <input id="sdp" name="sdp" placeholder="mis. 1001" required value="<?= htmlspecialchars($sdp, ENT_QUOTES, 'UTF-8') ?>">
+          </div>
+        </div>
+
+        <div class="row">
+          <button class="btn primary" type="submit">Generate</button>
+          <button class="btn ghost" type="button" id="btnReset">Reset</button>
+          <div class="muted right">Format: <code>sap C:B</code> dan <code>spoke-sdp D:A</code></div>
+        </div>
+      </form>
+
+      <div class="output" <?= $script ? '' : 'style="display:none"' ?>>
+        <label for="result" style="margin-top:10px;display:block">Output Script</label>
+        <textarea id="result" rows="14" readonly><?= htmlspecialchars($script, ENT_QUOTES, 'UTF-8') ?></textarea>
+        <div class="row">
+          <button class="btn" type="button" id="copyBtn">Copy</button>
+          <button class="btn" type="button" id="dlBtn">Download .txt</button>
+        </div>
+        <div class="muted">Kamu bisa langsung paste ke perangkat/CLI setelah di-copy.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('formGen');
+    const resetBtn = document.getElementById('btnReset');
+    const copyBtn = document.getElementById('copyBtn');
+    const dlBtn = document.getElementById('dlBtn');
+    const ta = document.getElementById('result');
+
+    resetBtn?.addEventListener('click', () => {
+      document.getElementById('vcid').value = '';
+      document.getElementById('vlan').value = '';
+      document.getElementById('port').value = '';
+      document.getElementById('sdp').value  = '';
+      form.submit(); // untuk menyembunyikan output setelah reset
+    });
+
+    copyBtn?.addEventListener('click', async () => {
+      if (!ta) return;
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      try {
+        await navigator.clipboard.writeText(ta.value);
+        copyBtn.textContent = 'Tersalin!';
+        setTimeout(() => copyBtn.textContent = 'Copy', 1500);
+      } catch {
+        document.execCommand('copy');
+      }
+    });
+
+    dlBtn?.addEventListener('click', () => {
+      if (!ta) return;
+      const blob = new Blob([ta.value], {type: 'text/plain'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const vcid = (document.getElementById('vcid').value || 'script').replace(/\s+/g, '');
+      a.download = `vpls_${vcid}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
